@@ -9,13 +9,13 @@ $$('[data-ic]').forEach(e=>e.outerHTML=icon[e.dataset.ic]);
 
 // moving rooms: still picture first, video plays only while it is on screen
 const seen=new IntersectionObserver(es=>es.forEach(({target:v,isIntersecting:x})=>{if(x){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
-$$('.room').forEach(r=>{const n=r.dataset.r;r.innerHTML=`<img src="m/${n}.webp?v=47" alt="${r.dataset.alt||''}">`;if(still||r.closest('.prod')||r.closest('.owner'))return;const v=document.createElement('video');Object.assign(v,{muted:true,loop:true,playsInline:true,preload:'none'});v.dataset.src=`m/${n}.mp4?v=47`;v.style.opacity=0;v.onplaying=()=>v.style.opacity=1;v.setAttribute('aria-hidden','true');r.append(v);seen.observe(v)});
+$$('.room').forEach(r=>{const n=r.dataset.r;r.innerHTML=`<img src="m/${n}.webp?v=51" alt="${r.dataset.alt||''}">`;if(still||r.closest('.prod')||r.closest('.owner'))return;const v=document.createElement('video');Object.assign(v,{muted:true,loop:true,playsInline:true,preload:'none'});v.dataset.src=`m/${n}.mp4?v=51`;v.style.opacity=0;v.onplaying=()=>v.style.opacity=1;v.setAttribute('aria-hidden','true');r.append(v);seen.observe(v)});
 
 // six rooms: a sharp picture while the work waits, the fix plays once when the line arrives, then a sharp picture again. Nothing loops.
-const jobs=$$('.job'),tags=$$('.st.j'),labs=$$('.job .lab');
+const jobs=$$('.job'),names=$$('.job .nm');
 const scenes=jobs.map(e=>{const box=$('.sc',e),b=$('.b',e),k=e.dataset.k;let ok=false,v=null,ask=false;
- const load=()=>{if(ask||still)return;ask=true;fetch(`m/r-${k}.mp4?v=47`).then(r=>r.blob()).then(f=>{const n=document.createElement('video');Object.assign(n,{muted:true,playsInline:true,preload:'auto',src:URL.createObjectURL(f)});n.setAttribute('aria-hidden','true');b.before(n);v=n;n.ontimeupdate=()=>{if(ok&&n.currentTime>n.duration-.75)box.classList.add('end')};n.onended=()=>box.classList.add('end')}).catch(()=>{})};
- return{load,set(x,near){if(x===ok)return;ok=x;box.classList.remove('end');if(x){if(near&&v&&v.readyState>1){v.currentTime=0;v.playbackRate=1.35;v.style.transition='opacity .3s';v.style.opacity=1;v.play().catch(()=>box.classList.add('end'))}else box.classList.add('end')}else if(v){v.pause();v.style.opacity=0}}}});
+ const load=()=>{if(ask||still)return;ask=true;fetch(`m/r-${k}.mp4?v=51`).then(r=>r.blob()).then(f=>{const n=document.createElement('video');Object.assign(n,{muted:true,playsInline:true,preload:'auto',src:URL.createObjectURL(f)});n.setAttribute('aria-hidden','true');b.before(n);v=n;n.ontimeupdate=()=>{if(ok&&n.currentTime>n.duration-.75)box.classList.add('end')};n.onended=()=>box.classList.add('end')}).catch(()=>{})};
+ return{load,rest(){if(ok&&!box.classList.contains('end')){box.classList.add('end');if(v)setTimeout(()=>{if(box.classList.contains('end'))v.pause()},600)}},set(x,near){if(x===ok)return;ok=x;box.classList.remove('end');if(x){if(near&&v&&v.readyState>1){v.currentTime=0;v.playbackRate=1.35;v.style.transition='opacity .3s';v.style.opacity=1;v.play().catch(()=>box.classList.add('end'))}else box.classList.add('end')}else if(v){v.pause();v.style.opacity=0}}}});
 
 // content rows
 $$('.chat,.chain').forEach(c=>[...c.children].forEach((e,i)=>e.style.setProperty('--i',i)));
@@ -57,7 +57,7 @@ const turns=(p,R,from=1)=>{let d='';for(let i=from;i<p.length-1;i++){const s=to(
 
 // first screen: a living office. Scrolling pulls the camera back until it is the small room in the middle
 const off=$('.office'),ov=$('video',off),cv=$('canvas',off),cx=cv.getContext('2d'),PN=133,blobs=[],bit=new Map();let shot=-1,want=0;
-async function grab(){const d=innerWidth<1041?'m/pull/s/':'m/pull/',q=[...Array(PN).keys()].sort((a,b)=>(a%8>0)-(b%8>0)||a-b);await Promise.all(Array.from({length:6},async()=>{while(q.length){const n=q.shift();try{blobs[n]=await(await fetch(`${d}${String(n).padStart(3,'0')}.webp?v=47`)).blob()}catch{}}}))}
+async function grab(){const d=innerWidth<1041?'m/pull/s/':'m/pull/',q=[...Array(PN).keys()].sort((a,b)=>(a%8>0)-(b%8>0)||a-b);await Promise.all(Array.from({length:6},async()=>{while(q.length){const n=q.shift();try{blobs[n]=await(await fetch(`${d}${String(n).padStart(3,'0')}.webp?v=51`)).blob()}catch{}}}))}
 function near(n){for(let k=0;k<13;k++){const i=n+(k%2?(k+1)/2:-k/2);if(i>=0&&i<PN&&blobs[i]&&!bit.has(i)){bit.set(i,null);createImageBitmap(blobs[i]).then(b=>{if(Math.abs(i-want)>12){b.close();bit.delete(i)}else bit.set(i,b)},()=>bit.delete(i))}}for(const[i,b]of bit)if(b&&i&&Math.abs(i-want)>12){b.close();bit.delete(i)}}
 function draw(n){want=n;near(n);let best=-1;for(const[i,b]of bit)if(b&&(best<0||Math.abs(i-n)<Math.abs(best-n)))best=i;if(best<0||best===shot)return;shot=best;cx.drawImage(bit.get(best),0,0,1920,1080)}
 function camera(pr){const f=S.f,a=S.small?ease(seg(pr,0,.55)):0,x=mix(f.x0,f.x1,a);off.style.setProperty('--x',x+'px');const end=seg(pr,.88,1);off.style.opacity=1-end;off.style.visibility=end===1?'hidden':'';und.parentNode.style.zIndex=pr<.5?4:'';
@@ -66,18 +66,18 @@ if(still)ov.remove();else addEventListener('load',grab);
 addEventListener('load',async()=>{for(const i of $$('.job img'))await i.decode().catch(()=>{})});
 
 // the story: one camera follows the line, stops close at every room, then steps back to show the whole evening done
-const story=$('#story'),stage=$('.stage'),copy=$('.copy'),own=$('.owner'),und=$('#thread .u'),th=$('#thread .run'),tb=$('#thread .back2'),head=$('.head'),caps=$$('.hs>div'),swb=$$('.sw button'),bar=$('.sumbar'),myst=$('.st.me'),gd=$('#thread .guide'),tells=$$('.tell>div');let S={},sp=0,born=0,born0=0;
+const story=$('#story'),stage=$('.stage'),copy=$('.copy'),own=$('.owner'),und=$('#thread .u'),sun=$('.sun'),head=$('.head'),caps=$$('.head>div'),tells=$$('.tell>div');let S={},sp=0,born=0,born0=0;
 const at=(e,x,y)=>{let l=0,t=0;for(let n=e;n&&n!==stage;n=n.offsetParent){l+=n.offsetLeft;t+=n.offsetTop}return[l+e.offsetWidth*x,t+e.offsetHeight*y]};
-const FIRST=2.1,STEP=1.05,STAY=.5,OUT=FIRST+5*STEP+STAY,END=OUT+1.35;
+const FIRST=2.35,STEP=1.05,STAY=.5,OUT=FIRST+5*STEP+STAY,END=OUT+1.35;
 function lay(){const W=stage.clientWidth,H=stage.clientHeight,small=W<1041,a=$('#ans'),p0=at(a,0,1.05),p1=at(a,1,1.02);
  und.setAttribute('d',`M${p0}C${p0[0]+(p1[0]-p0[0])*.35},${p0[1]+7} ${p1[0]-(p1[0]-p0[0])*.3},${p1[1]-3} ${p1}`);const u=und.getTotalLength();
  // P: places in the overview. Q: places while one room is in the middle, everyone else smaller but still in view
- const F=small?Math.min(W*.66,H*.36):Math.min(H*.56,W*.33),gap=W/2-F*.6,r=small?Math.min(H*.122,W*.31):Math.min(H*.275,W*.15),r2=small?W*.125:Math.min(gap*.36,H*.25),y1=Math.max(26,W*.05)+r2*.62,y2=gap-r2*.62;
- const P=small?[[W*.27,H*.497],[W*.27,H*.676],[W*.27,H*.855],[W*.73,H*.855],[W*.73,H*.676],[W*.73,H*.497]]:[[W*.1295,H*.3],[W*.296,H*.532],[W*.139,H*.72],[W*.861,H*.72],[W*.704,H*.532],[W*.8705,H*.3]];
- const Q=small?[0,1,2,3,4,5].map(i=>[W*(.1+.16*i),H*.865]):[[y1,H*.265],[y2,H*.52],[y1,H*.775],[W-y1,H*.775],[W-y2,H*.52],[W-y1,H*.265]];
- const O=small?[W/2,H*.352]:[W/2,H*.622],os=small?H*.152:Math.min(H*.375,W*.205);
+ const F=small?Math.min(W*.88,H*.43):Math.min(H*.74,W*.37),r=small?Math.min(H*.148,W*.37):Math.min(H*.345,W*.176),r2=small?W*.128:Math.min(H*.2,W*.098);
+ const P=small?[[W*.27,H*.52],[W*.27,H*.688],[W*.27,H*.856],[W*.73,H*.856],[W*.73,H*.688],[W*.73,H*.52]]:[[W*.118,H*.33],[W*.292,H*.545],[W*.118,H*.745],[W*.882,H*.745],[W*.708,H*.545],[W*.882,H*.33]];
+ const Q=small?[0,1,2,3,4,5].map(i=>[W*(.1+.16*i),H*.875]):[[W*.494,H*.222],[W*.424,H*.835],[W*.306,H*.868],[W*.918,H*.835],[W*.932,H*.535],[W*.9,H*.23]];
+ const O=small?[W/2,H*.33]:[W/2,H*.665],os=small?H*.19:Math.min(H*.47,W*.235);
  stage.style.setProperty('--f',F+'px');own.style.width=(S.ow=os)+'px';own.style.setProperty('--ow',os+'px');
- S={W,H,small,u,r,r2,F,P,Q,O,os,ow:S.ow,C:[W/2,small?H*.555:H*.6]};
+ S={W,H,small,u,r,r2,F,P,Q,O,os,ow:S.ow,C:small?[W/2,H*.56]:[W*.676,H*.555]};
  const top=off.offsetTop,bw=off.clientWidth,bh=off.clientHeight,iw=Math.max(bw,bh*16/9),ih=iw*9/16,X=c=>Math.min(0,Math.max(bw-iw,bw/2-iw*c)),y=(bh-ih)*.62;S.f={x0:X(small?.72:.5),x1:X(.4996)};off.style.setProperty('--iw',iw+'px');off.style.setProperty('--ih',ih+'px');off.style.setProperty('--y',y+'px');
  S.from=[S.f.x1+iw*.4996,top+y+ih*.5464];S.fs=iw*.2449;S.pull=H*(small?1.1:1.5)}
 const mix=(a,b,t)=>a+(b-a)*t,seg=(t,a,b)=>Math.min(1,Math.max(0,(t-a)/(b-a))),ease=t=>t*t*(3-2*t),glide=t=>t*t*t*(t*(6*t-15)+10);
@@ -86,33 +86,18 @@ function play(dt,now){const r=story.getBoundingClientRect(),room=r.height-innerH
  // hero words and their underline
  const cg=seg(pr,.04,.24);copy.style.opacity=1-cg;copy.style.transform=`translateY(${-70*ease(cg)}px)`;copy.style.visibility=cg===1?'hidden':'';
  const ug=still?1:ease(seg(now-born,250,1500)),ux=S.u*ease(seg(pr,.03,.2));und.style.strokeDasharray=`${Math.max(.01,S.u*ug-ux)} ${S.u*2}`;und.style.strokeDashoffset=-ux;und.style.opacity=S.u*ug-ux>1?1:0;
- const T=i=>FIRST+STEP*i,w=jobs.map((e,i)=>glide(seg(t,T(i)-.55,T(i)))*(1-glide(seg(t,T(i)+STAY,T(i)+STAY+.55)))),near=Math.max(glide(seg(t,FIRST-.55,FIRST))*(1-glide(seg(t,OUT,OUT+.55))));
- let who=-1;w.forEach((x,i)=>{if(x>.82)who=i});
+ const T=i=>FIRST+STEP*i,w=jobs.map((e,i)=>glide(seg(t,T(i)-.55,T(i)))*(1-glide(seg(t,T(i)+STAY,T(i)+STAY+.55)))),near=glide(seg(t,FIRST-.85,FIRST-.2))*(1-glide(seg(t,OUT+.1,OUT+.65)));
+ let who=-1;w.forEach((x,i)=>{if(x>.6)who=i});
  const put=(e,p,size,base,o)=>{e.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-50%) scale(${size/base})`;e.style.visibility=o<.004?'hidden':'';e.style.opacity=o};
  // his room first takes over from the big office, settles in the middle, then makes space for the work
- const home=ease(seg(t,.02,.55)),side=S.Q[5],arc=Math.sin(Math.PI*near),oo=[mix(mix(S.from[0],O[0],home),side[0],near)+arc*W*.05,mix(mix(S.from[1],O[1],home),side[1],near)-arc*H*(S.small?.06:.17)],om=mix(mix(S.fs,S.os,home),S.r2*(S.small?1:1.12),near);put(own,oo,om,S.ow,pr>.6?1:0);own.style.zIndex=arc>.02?8:2;
- const pos=[],siz=[];let done=0;jobs.forEach((e,i)=>{const b=ease(seg(t,.12+i*.05,.6+i*.05)),ok=t>T(i)-.1,k=w[i];done+=ok;scenes[i].set(ok,Math.abs(t-T(i))<.9);if(t>T(i)-2.3||pr>.5&&i<2)scenes[i].load();
-  wait=(i+5)%6,A=t<T(i)?wait:i,B=t<FIRST?P[wait]:P[i],rest=[mix(B[0],S.Q[A][0],near),mix(B[1],S.Q[A][1],near)],p=[mix(mix(oo[0],rest[0],b),S.C[0],k),mix(mix(oo[1],rest[1],b),S.C[1],k)+(i%5?0:Math.sin(Math.PI*k)*H*(S.small?.02:.13))],size=mix(mix(S.r,S.r2,near)*(.35+.65*b),S.F,k);pos.push(p);siz.push(size);
-  put(e,p,size,S.F,b);e.style.zIndex=k>.02?3+Math.round(k*4):2;labs[i].style.opacity=1-(S.small?near:k);e.classList.toggle('ok',ok);
-  const g=tags[i],o=Math.max(seg(b,.8,1)*(1-seg(near,.02,.25)),seg(k,.7,.95)*(S.small?0:1)),kk=near>.5?1:0;g.style.opacity=o;g.style.visibility=o?'':'hidden';g.style.transform=`translate(${p[0]-size*.62*kk}px,${p[1]+size*(kk?.3:.5)}px) translate(-50%,0)`;g.classList.toggle('ok',ok)});
- // one line through every finished room, always reaching for the next. It is redrawn as the rooms move
- const bend=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1];return Math.abs(dx)>Math.abs(dy)*.9?`C${a[0]+dx*.45},${a[1]} ${b[0]-dx*.45},${b[1]} ${b}`:`C${a[0]},${a[1]+dy*.45} ${b[0]},${b[1]-dy*.45} ${b}`};
- const KI=.51,iso=(a,b,up,lim)=>{const X=b[0]-a[0],D=b[1]-a[1],g=X<0?-1:1,x=Math.abs(X);let e;
-  if(Math.abs(D)>=x*KI)e=[[b[0],a[1]+Math.sign(D)*x*KI]];
-  else{const q=up?(x-D/KI)/2:(x+D/KI)/2,v=up?-1:1,far=up?Math.min(a[1],b[1])-lim:Math.max(a[1],b[1])+lim,el=a[1]+v*q*KI;e=(up?el>=far:el<=far)?[[a[0]+g*q,el]]:[[a[0]+g*Math.abs(a[1]-far)/KI,far],[b[0]-g*Math.abs(b[1]-far)/KI,far]]}
-  return turns([a,...e,b],16)},foot=(p,z,o)=>[p[0],p[1]+z*(o?.18:.223)],mid=(p,z)=>[p[0],p[1]-z*.06];
- let d='',old=0,part=0,first=0;const go=i=>ease(seg(t,T(i)-.62,T(i)-.12));
- for(let i=0;i<6;i++){const g=go(i);if(g<=0)break;const from=i?pos[i-1]:oo;if(g<1){th.setAttribute('d',d);old=i?th.getTotalLength():0;part=g}const top=!S.small&&i<2,zf=i?siz[i-1]:om,hi=top?w[i]:0,ln=(p,q)=>[p[0],mix(p[1],q[1],hi)],A=ln(foot(from,zf,!i),mid(from,zf)),B=ln(foot(pos[i],siz[i]),mid(pos[i],siz[i]));d+=(d?`L${A}`:`M${A}`)+(S.small?bend(A,B):iso(A,B,top,top?H*.02:H*.05));if(!i){th.setAttribute('d',d);first=th.getTotalLength()*ease(seg(t,T(0)+STAY-.1,T(0)+STAY+.3))}}
- const out=ease(seg(t,OUT+.5,END-.1));if(out>0){const p=mid(pos[5],siz[5]);d+=`L${p}`;th.setAttribute('d',d);old=th.getTotalLength();part=out;const x=W-(S.small?7:W*.032);d+=S.small?`L${x},${p[1]}L${x},${H+10}`:`C${x-14},${p[1]} ${x},${p[1]+20} ${x},${p[1]+90}L${x},${H+10}`}
- if(d){th.setAttribute('d',d);const full=th.getTotalLength(),len=part?mix(old,full,part):full;th.style.strokeDasharray=`${Math.max(.01,len-first)} ${full*2+9}`;th.style.strokeDashoffset=-first}
- th.style.strokeWidth=mix(3,3.6,near);th.style.opacity=d?1:0;
- // what is finished goes back to him: a second line from the room in the middle to his
- {let k=0;jobs.forEach((e,i)=>{if(i)k=Math.max(k,ease(seg(t,T(i)+.02,T(i)+.3))*(1-ease(seg(t,T(i)+STAY,T(i)+STAY+.2))))});if(k>0){{const A=S.small?foot(oo,om,1):mid(oo,om),B=S.small?foot(S.C,S.F):mid(S.C,S.F);tb.setAttribute('d',`M${A}`+(S.small?bend(A,B):iso(A,B,true,H*.02)))}const l=tb.getTotalLength();tb.style.strokeDasharray=`${l*k} ${l*2}`;tb.style.strokeDashoffset=-l*(1-k)}tb.style.opacity=k>0?1:0}
-
- skip.classList.toggle('on',t>FIRST-.5&&t<OUT);{const end=t>OUT+.2,on=pr>.9&&(t>.42&&t<FIRST-.5||t>OUT+.4);head.classList.toggle('on',on);bar.classList.toggle('on',on&&t>.6);bar.classList.toggle('ok',end);caps.forEach((c,i)=>c.classList.toggle('on',on&&!!i===end));swb.forEach((b,i)=>{const v=String(!!i===end);if(b.getAttribute('aria-pressed')!==v)b.setAttribute('aria-pressed',v)});
-  const o=seg(t,.45,.7)*(1-seg(near,.02,.25));myst.style.opacity=o;own.querySelector('.lab').style.opacity=S.small?0:1;myst.style.visibility=o?'':'hidden';myst.style.transform=`translate(${oo[0]}px,${oo[1]+om*.475}px) translate(-50%,0)`;myst.classList.toggle('ok',end);
-  // dashed floor plan between the rooms and his office
-  const go=ease(seg(t,.35,.8))*(1-seg(near,0,.3));gd.style.opacity=go;if(go){const at=j=>{const n=t<FIRST?(j+1)%6:j;return foot(pos[n],siz[n])},hub=foot(oo,om,1),end=t>OUT,q=end?[[at(1),hub],[at(4),hub]]:[[at(0),at(1)],[at(1),hub],[at(5),at(4)],[at(4),hub],[at(2),hub],[at(3),hub]];gd.classList.toggle('ok',end);gd.setAttribute('d',S.small?'':q.map(([a,b],i)=>`M${a}`+iso(a,b,false,H*.075)).join(''))}}
+ const home=ease(seg(t,.02,.55)),side=S.Q[5],arc=Math.sin(Math.PI*near),oo=[mix(mix(S.from[0],O[0],home),side[0],near)+arc*W*.05,mix(mix(S.from[1],O[1],home),side[1],near)-arc*H*(S.small?.06:.17)],om=mix(mix(S.fs,S.os,home),S.r2*(S.small?1:1.12),near);put(own,oo,om,S.ow,pr>.6?1:0);own.style.zIndex=arc>.02?8:t<.9?3:2;
+ const pos=[],siz=[];let done=0;jobs.forEach((e,i)=>{const b=ease(seg(t,.12+i*.05,.6+i*.05)),ok=t>T(i)-.1,k=w[i];done+=ok;scenes[i].set(ok,Math.abs(t-T(i))<.9);if(t>T(i)+STAY+.25)scenes[i].rest();if(t>T(i)-2.3||pr>.5&&i<2)scenes[i].load();
+  wait=(i+5)%6,A=t<T(i)?wait:i,B=t<FIRST?P[wait]:P[i],rest=[mix(B[0],S.Q[A][0],near),mix(B[1],S.Q[A][1],near)],p=[mix(mix(oo[0],rest[0],b),S.C[0],k),mix(mix(oo[1],rest[1],b),S.C[1],k)],size=mix(mix(S.r,S.r2,near)*(.35+.65*b),S.F,k**2.3);pos.push(p);siz.push(size);
+  if(k>0&&k<1){const dx=S.C[0]-rest[0],dy=S.C[1]-rest[1],q=Math.sin(Math.PI*k)*(t<T(i)+.1?i?1:-1:-1)*S.F*(S.small?.2:.27)/Math.hypot(dx,dy);p[0]-=dy*q;p[1]+=dx*q}
+  put(e,p,size,S.F,b*mix(1,mix(ok?.94:.76,1,seg(k,0,.12)),near));e.style.zIndex=k>.02?3+Math.round(k*4):2;names[i].style.opacity=seg(b,.8,1)*(1-seg(near,.02,.3));e.classList.toggle('ok',ok)});
+ // no line here: daylight fills the page as the work gets done
+ sun.style.opacity=seg(t,.05,.7)*(.4+.1*done);
+ skip.classList.toggle('on',t>FIRST-.5&&t<OUT);{const end=t>OUT+.2,on=pr>.9&&(t>.42&&t<FIRST-.85||t>OUT+.45);head.classList.toggle('on',on);caps.forEach((c,i)=>c.classList.toggle('on',on&&!!i===end))}
  tells.forEach((e,i)=>{e.classList.toggle('on',who===i);e.classList.toggle('past',who>i||t>OUT+.2);e.classList.toggle('ok',t>T(i)-.1)})}
 // scrolling hard can't blow past the rooms: inside the story a wheel or a flick moves at most this fast. Links, keys, the scroll bar and Skip are never held back
 const skip=$('.skip');{let tgt=0,y=0,on=false,last=0,ty=0;const box=()=>{const a=story.offsetTop,e=a+story.offsetHeight-innerHeight;return[a,e]},go=y=>scrollTo({top:y,behavior:'instant'});
@@ -123,7 +108,6 @@ const skip=$('.skip');{let tgt=0,y=0,on=false,last=0,ty=0;const box=()=>{const a
   let vy=0,tt=0;story.addEventListener('touchstart',e=>{ty=e.touches[0].clientY;vy=0;tt=e.timeStamp},{passive:true});
   story.addEventListener('touchmove',e=>{if(e.touches.length>1)return;const c=e.touches[0].clientY,d=ty-c;ty=c;vy=.6*vy+.4*d/Math.max(1,e.timeStamp-tt);tt=e.timeStamp;if(e.cancelable&&push(d*1.25))e.preventDefault()},{passive:false});
   story.addEventListener('touchend',()=>{if(Math.abs(vy)>.15)push(vy*320)},{passive:true})}
- {const to=k=>{on=false;scrollTo({top:story.offsetTop+S.pull+(story.offsetHeight-innerHeight-S.pull)*k/END,behavior:'instant'})};swb[0].onclick=()=>to(1.2);swb[1].onclick=()=>to(END-.12);bar.onclick=$('.hc button').onclick=()=>to(FIRST+.25)}
  skip.onclick=()=>{on=false;$('#product').scrollIntoView({behavior:'instant'})};
  addEventListener('keydown',()=>on=false);addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')on=false})}
 $$('.svc>*,.back>*,.intro>*,.types>*,.steps li,.app').forEach(e=>{e.classList.add('rv')});const rv=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');rv.unobserve(e.target)}}),{rootMargin:'0px 0px -8% 0px'});$$('.rv').forEach(e=>rv.observe(e));$$('.types>*,.steps li').forEach((e,i)=>e.style.transitionDelay=i%6*70+'ms');
