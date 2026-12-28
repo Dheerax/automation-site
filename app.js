@@ -9,12 +9,12 @@ $$('[data-ic]').forEach(e=>e.outerHTML=icon[e.dataset.ic]);
 
 // moving rooms: still picture first, video plays only while it is on screen
 const seen=new IntersectionObserver(es=>es.forEach(({target:v,isIntersecting:x})=>{if(x){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
-$$('.room').forEach(r=>{const n=r.dataset.r;r.innerHTML=`<img src="m/${n}.webp?v=62" alt="${r.dataset.alt||''}">`;if(still||r.closest('.prod')||r.closest('.owner'))return;const v=document.createElement('video');Object.assign(v,{muted:true,loop:true,playsInline:true,preload:'none'});v.dataset.src=`m/${n}.mp4?v=62`;v.style.opacity=0;v.onplaying=()=>v.style.opacity=1;v.setAttribute('aria-hidden','true');r.append(v);seen.observe(v)});
+$$('.room').forEach(r=>{const n=r.dataset.r;r.innerHTML=`<img src="m/${n}.webp?v=63" alt="${r.dataset.alt||''}">`;if(still||r.closest('.prod')||r.closest('.owner'))return;const v=document.createElement('video');Object.assign(v,{muted:true,loop:true,playsInline:true,preload:'none'});v.dataset.src=`m/${n}.mp4?v=63`;v.style.opacity=0;v.onplaying=()=>v.style.opacity=1;v.setAttribute('aria-hidden','true');r.append(v);seen.observe(v)});
 
 // six rooms: a sharp picture while the work waits, the fix plays once when the line arrives, then a sharp picture again. Nothing loops.
 const jobs=$$('.job'),tags=$$('.st.j'),labs=$$('.job .lab');
 const scenes=jobs.map(e=>{const box=$('.sc',e),b=$('.b',e),k=e.dataset.k;let ok=false,v=null,ask=false;
- const load=()=>{if(ask||still)return;ask=true;fetch(`m/r-${k}.mp4?v=62`).then(r=>r.blob()).then(f=>{const n=document.createElement('video');Object.assign(n,{muted:true,playsInline:true,preload:'auto',src:URL.createObjectURL(f)});n.setAttribute('aria-hidden','true');b.before(n);v=n;n.ontimeupdate=()=>{if(ok&&n.currentTime>n.duration-.75)box.classList.add('end')};n.onended=()=>box.classList.add('end')}).catch(()=>{})};
+ const load=()=>{if(ask||still)return;ask=true;fetch(`m/r-${k}.mp4?v=63`).then(r=>r.blob()).then(f=>{const n=document.createElement('video');Object.assign(n,{muted:true,playsInline:true,preload:'auto',src:URL.createObjectURL(f)});n.setAttribute('aria-hidden','true');b.before(n);v=n;n.ontimeupdate=()=>{if(ok&&n.currentTime>n.duration-.75)box.classList.add('end')};n.onended=()=>box.classList.add('end')}).catch(()=>{})};
  return{load,rest(){if(ok&&!box.classList.contains('end')){box.classList.add('end');if(v)setTimeout(()=>{if(box.classList.contains('end'))v.pause()},600)}},set(x,near){if(x===ok)return;ok=x;box.classList.remove('end');if(x){if(near&&v&&v.readyState>1){v.currentTime=0;v.playbackRate=1.35;v.style.transition='opacity .3s';v.style.opacity=1;v.play().catch(()=>box.classList.add('end'))}else box.classList.add('end')}else if(v){v.pause();v.style.opacity=0}}}});
 
 // content rows
@@ -57,7 +57,7 @@ const turns=(p,R,from=1)=>{let d='';for(let i=from;i<p.length-1;i++){const s=to(
 
 // first screen: a living office. Scrolling pulls the camera back until it is the small room in the middle
 const off=$('.office'),ov=$('video',off),cv=$('canvas',off),cx=cv.getContext('2d'),PN=133,blobs=[],bit=new Map();let shot=-1,want=0;
-async function grab(){const d=innerWidth<1041?'m/pull/s/':'m/pull/',q=[...Array(PN).keys()].sort((a,b)=>(a%8>0)-(b%8>0)||a-b);await Promise.all(Array.from({length:6},async()=>{while(q.length){const n=q.shift();try{blobs[n]=await(await fetch(`${d}${String(n).padStart(3,'0')}.webp?v=62`)).blob()}catch{}}}))}
+async function grab(){const d=innerWidth<1041?'m/pull/s/':'m/pull/',q=[...Array(PN).keys()].sort((a,b)=>(a%8>0)-(b%8>0)||a-b);await Promise.all(Array.from({length:6},async()=>{while(q.length){const n=q.shift();try{blobs[n]=await(await fetch(`${d}${String(n).padStart(3,'0')}.webp?v=63`)).blob()}catch{}}}))}
 function near(n){for(let k=0;k<13;k++){const i=n+(k%2?(k+1)/2:-k/2);if(i>=0&&i<PN&&blobs[i]&&!bit.has(i)){bit.set(i,null);createImageBitmap(blobs[i]).then(b=>{if(Math.abs(i-want)>12){b.close();bit.delete(i)}else bit.set(i,b)},()=>bit.delete(i))}}for(const[i,b]of bit)if(b&&i&&Math.abs(i-want)>12){b.close();bit.delete(i)}}
 function draw(n){want=n;near(n);let best=-1;for(const[i,b]of bit)if(b&&(best<0||Math.abs(i-n)<Math.abs(best-n)))best=i;if(best<0||best===shot)return;shot=best;cx.drawImage(bit.get(best),0,0,1920,1080)}
 function camera(pr){const f=S.f,a=S.small?ease(seg(pr,0,.55)):0,x=mix(f.x0,f.x1,a);off.style.setProperty('--x',x+'px');const end=seg(pr,.95,1);off.style.opacity=1-end;off.style.visibility=end===1?'hidden':'';und.parentNode.style.zIndex=pr<.5?4:'';
@@ -66,7 +66,7 @@ if(still)ov.remove();else addEventListener('load',grab);
 addEventListener('load',async()=>{for(const i of $$('.job img'))await i.decode().catch(()=>{})});
 
 // the story: one camera follows the line, stops close at every room, then steps back to show the whole evening done
-const story=$('#story'),stage=$('.stage'),copy=$('.copy'),own=$('.owner'),und=$('#thread .u'),th=$('#thread .run'),head=$('.head'),caps=$$('.hs>div'),swb=$$('.sw button'),bar=$('.sumbar'),myst=$('.st.me'),gd=$('#thread .guide'),tells=$$('.tell>div'),tell=$('.tell');let S={},sp=0,born=0,born0=0;
+const story=$('#story'),stage=$('.stage'),copy=$('.copy'),own=$('.owner'),und=$('#thread .u'),th=$('#thread .run'),head=$('.head'),caps=$$('.hs>div'),swb=$$('.sw button'),myst=$('.st.me'),gd=$('#thread .guide'),tells=$$('.tell>div'),tell=$('.tell');let S={},sp=0,born=0,born0=0;
 const at=(e,x,y)=>{let l=0,t=0;for(let n=e;n&&n!==stage;n=n.offsetParent){l+=n.offsetLeft;t+=n.offsetTop}return[l+e.offsetWidth*x,t+e.offsetHeight*y]};
 const FIRST=2.35,STEP=1.15,STAY=.5,OUT=FIRST+5*STEP+STAY,END=OUT+1.5;
 // the outline of a room with its base, standing at a floor point
@@ -126,7 +126,7 @@ function play(dt,now){const r=story.getBoundingClientRect(),room=r.height-innerH
   for(const x of[th,gd]){x.setAttribute('d',d);x.setAttribute('pathLength',l)}
   th.style.strokeDasharray=`${ink} ${l*2}`;th.style.opacity=ink>1?1:0;gd.style.opacity=ease(seg(t,S.small?.8:.45,S.small?1.1:.85))*(1-seg(t,OUT,OUT+.3))}
 
- skip.classList.toggle('on',t>FIRST-.7&&t<OUT);{const end=t>OUT+.2,on=pr>.9&&(t>.42&&t<FIRST-.85||t>OUT+.62);head.classList.toggle('on',on);bar.classList.toggle('on',on&&t>.6);bar.classList.toggle('ok',end);caps.forEach((c,i)=>c.classList.toggle('on',on&&!!i===end));swb.forEach((b,i)=>{const v=String(!!i===end);if(b.getAttribute('aria-pressed')!==v)b.setAttribute('aria-pressed',v)});
+ skip.classList.toggle('on',t>FIRST-.7&&t<OUT);{const end=t>OUT+.2,on=pr>.9&&(t>.42&&t<FIRST-.85||t>OUT+.62);head.classList.toggle('on',on);caps.forEach((c,i)=>c.classList.toggle('on',on&&!!i===end));swb.forEach((b,i)=>{const v=String(!!i===end);if(b.getAttribute('aria-pressed')!==v)b.setAttribute('aria-pressed',v)});
   const o=seg(t,.45,.7)*(1-seg(near,.02,.25));myst.style.opacity=o;own.querySelector('.lab').style.opacity=S.small?0:1;myst.style.visibility=o?'':'hidden';myst.style.transform=`translate(${oo[0]}px,${oo[1]+om*.475}px) translate(-50%,0)`;myst.classList.toggle('ok',end);
   }
  tells.forEach((e,i)=>{e.classList.toggle('on',who===i);e.classList.toggle('past',who>i||t>OUT+.2);e.classList.toggle('ok',t>T(i)-.1)})}
@@ -139,7 +139,7 @@ const skip=$('.skip');{let tgt=0,y=0,on=false,last=0,ty=0;const box=()=>{const a
   let vy=0,tt=0;story.addEventListener('touchstart',e=>{ty=e.touches[0].clientY;vy=0;tt=e.timeStamp},{passive:true});
   story.addEventListener('touchmove',e=>{if(e.touches.length>1)return;const c=e.touches[0].clientY,d=ty-c;ty=c;vy=.6*vy+.4*d/Math.max(1,e.timeStamp-tt);tt=e.timeStamp;if(e.cancelable&&push(d*1.25))e.preventDefault()},{passive:false});
   story.addEventListener('touchend',()=>{if(Math.abs(vy)>.15)push(vy*320)},{passive:true})}
- {const to=k=>{on=false;scrollTo({top:story.offsetTop+S.pull+(story.offsetHeight-innerHeight-S.pull)*k/END,behavior:'instant'})};swb[0].onclick=()=>to(1.2);swb[1].onclick=()=>to(END-.12);bar.onclick=$('.hc button').onclick=()=>to(FIRST+.25)}
+ {const to=k=>{on=false;scrollTo({top:story.offsetTop+S.pull+(story.offsetHeight-innerHeight-S.pull)*k/END,behavior:'instant'})};swb[0].onclick=()=>to(1.2);swb[1].onclick=()=>to(END-.12);$('.hc button').onclick=()=>to(FIRST+.25)}
  skip.onclick=()=>{on=false;$('#product').scrollIntoView({behavior:'instant'})};
  addEventListener('keydown',()=>on=false);addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')on=false})}
 $$('.svc>*,.back>*,.intro>*,.types>*,.steps li,.app').forEach(e=>{e.classList.add('rv')});const rv=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');rv.unobserve(e.target)}}),{rootMargin:'0px 0px -8% 0px'});$$('.rv').forEach(e=>rv.observe(e));$$('.types>*,.steps li').forEach((e,i)=>e.style.transitionDelay=i%6*70+'ms');
