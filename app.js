@@ -86,7 +86,9 @@ const len=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1])||1,to=(a,b,k)=>{const t=Math.mi
 const turns=(p,R,from=1)=>{let d='';for(let i=from;i<p.length-1;i++){const s=to(p[i],p[i-1],R),e=to(p[i],p[i+1],R);d+=`L${s}Q${p[i]} ${e}`}return d+`L${p.at(-1)}`},soft=(p,R)=>`M${p[0]}`+turns(p,R);
 
 // first screen: a living office. Scrolling pulls the camera back until it is the small room in the middle
-const off=$('.office'),ov=$('video',off),cv=$('canvas',off),cx=cv.getContext('2d'),PN=113,pull=reel(`m/pull${innerWidth<1041?'-s':''}.bin?v=69`,14,6);let shot=-1;pull.load();
+const off=$('.office'),ov=$('video',off),cv=$('canvas',off),cx=cv.getContext('2d'),PN=113,pull=reel(`m/pull${innerWidth<1041?'-s':''}.bin?v=69`,14,6);let shot=-1;
+// the picture people see first gets the whole line, the films come after it
+{const im=$('img',off);if(im.complete)pull.load();else for(const k of['load','error'])im.addEventListener(k,()=>pull.load(),{once:true})}
 function camera(pr){const f=S.f,a=S.small?ease(seg(pr,0,.55)):0,x=mix(f.x0,f.x1,a);off.style.setProperty('--x',x+'px');const end=seg(pr,.86,1);off.style.opacity=1-end;off.style.visibility=end===1?'hidden':'';und.parentNode.style.zIndex=pr<.5?4:'';
  if(!still){shot=pull.draw(cx,24*seg(pr,.02,.2)+24*seg(pr,.2,.5)+(PN-49)*seg(pr,.5,.84),shot);cv.style.opacity=shot<0?0:seg(pr,.004,.03);const idle=pr<.05&&story.getBoundingClientRect().bottom>0;if(idle&&ov.paused&&ov.src)ov.play().catch(()=>{});else if(!idle&&!ov.paused)ov.pause()}}
 // the small loop in the office waits until the first pictures of the opening are here
