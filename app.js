@@ -9,16 +9,46 @@ $$('[data-ic]').forEach(e=>e.outerHTML=icon[e.dataset.ic]);
 
 // moving rooms: still picture first, video plays only while it is on screen
 const seen=new IntersectionObserver(es=>es.forEach(({target:v,isIntersecting:x})=>{if(x){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
-$$('.room').forEach(r=>{const n=r.dataset.r;r.innerHTML=`<img src="m/${n}.webp?v=63" alt="${r.dataset.alt||''}">`;if(still||r.closest('.prod')||r.closest('.owner'))return;const v=document.createElement('video');Object.assign(v,{muted:true,loop:true,playsInline:true,preload:'none'});v.dataset.src=`m/${n}.mp4?v=63`;v.style.opacity=0;v.onplaying=()=>v.style.opacity=1;v.setAttribute('aria-hidden','true');r.append(v);seen.observe(v)});
+$$('.room').forEach(r=>{const n=r.dataset.r;r.innerHTML=`<img src="m/${n}.webp?v=69" alt="${r.dataset.alt||''}">`;if(still||r.closest('.prod')||r.closest('.owner'))return;const v=document.createElement('video');Object.assign(v,{muted:true,loop:true,playsInline:true,preload:'none'});v.dataset.src=`m/${n}.mp4?v=69`;v.style.opacity=0;v.onplaying=()=>v.style.opacity=1;v.setAttribute('aria-hidden','true');r.append(v);seen.observe(v)});
 
-// six rooms: a sharp picture while the work waits, the fix plays once when the line arrives, then a sharp picture again. Nothing loops.
-const jobs=$$('.job'),tags=$$('.st.j'),labs=$$('.job .lab');
-const scenes=jobs.map(e=>{const box=$('.sc',e),b=$('.b',e),k=e.dataset.k;let ok=false,v=null,ask=false;
- const load=()=>{if(ask||still)return;ask=true;fetch(`m/r-${k}.mp4?v=63`).then(r=>r.blob()).then(f=>{const n=document.createElement('video');Object.assign(n,{muted:true,playsInline:true,preload:'auto',src:URL.createObjectURL(f)});n.setAttribute('aria-hidden','true');b.before(n);v=n;n.ontimeupdate=()=>{if(ok&&n.currentTime>n.duration-.75)box.classList.add('end')};n.onended=()=>box.classList.add('end')}).catch(()=>{})};
- return{load,rest(){if(ok&&!box.classList.contains('end')){box.classList.add('end');if(v)setTimeout(()=>{if(box.classList.contains('end'))v.pause()},600)}},set(x,near){if(x===ok)return;ok=x;box.classList.remove('end');if(x){if(near&&v&&v.readyState>1){v.currentTime=0;v.playbackRate=1.35;v.style.transition='opacity .3s';v.style.opacity=1;v.play().catch(()=>box.classList.add('end'))}else box.classList.add('end')}else if(v){v.pause();v.style.opacity=0}}}});
+// picture sequences travel as one packed file each. Rough steps come first inside the file, so motion works long before the rest has arrived
+function reel(url,step,span){const blobs=[],bit=new Map();let want=0,asked=false,n=0;
+ const far=i=>i%step&&Math.abs(i-want)>span+5,make=i=>{if(bit.has(i)||!blobs[i])return;bit.set(i,null);createImageBitmap(blobs[i]).then(b=>{if(far(i)){b.close();bit.delete(i)}else bit.set(i,b)},()=>bit.delete(i))};
+ const read=async()=>{const res=await fetch(url);if(!res.ok)throw 0;const rd=res.body.getReader();let buf=new Uint8Array(1<<20),len=0,o=0,k=0,dv=new DataView(buf.buffer);
+  for(;;){const{done,value}=await rd.read();if(done)break;if(len+value.length>buf.length){const g=new Uint8Array(Math.max(buf.length*2,len+value.length));g.set(buf.subarray(0,len));buf=g;dv=new DataView(buf.buffer)}buf.set(value,len);len+=value.length;
+   if(!o&&len>4&&len>=4+dv.getUint32(0,true)*6){n=dv.getUint32(0,true);o=4+n*6}
+   while(o&&k<n){const h=4+k*6,id=dv.getUint16(h,true),s=dv.getUint32(h+2,true);if(len<o+s)break;blobs[id]=new Blob([buf.slice(o,o+s)],{type:'image/webp'});o+=s;k++;if(id%step===0)make(id)}}
+  if(k<n)throw 0};
+ return{async load(){if(asked||still)return;asked=true;for(let t=0;t<4;t++)try{await read();return}catch{await new Promise(f=>setTimeout(f,700*(t+1)))}},
+  count:()=>n,ready:()=>{for(const b of bit.values())if(b)return true;return false},
+  // the closest picture that is there. Never steps back to one that is further away than what is on show
+  draw(cx,x,shot){const m=Math.round(x);want=m;for(let k=0;k<=span*2;k++){const i=m+(k%2?(k+1)/2:-k/2);if(i>=0)make(i)}for(const[i,b]of bit)if(b&&far(i)){b.close();bit.delete(i)}
+   let best=-1;for(const[i,b]of bit)if(b&&(best<0||Math.abs(i-m)<Math.abs(best-m)))best=i;if(best<0||best===shot||shot>=0&&Math.abs(best-m)>=Math.abs(shot-m))return shot;cx.drawImage(bit.get(best),0,0,cx.canvas.width,cx.canvas.height);return best}}}
+
+// six rooms: a sharp picture while the work waits, the fix plays when the line arrives, then a sharp picture again. Scrolling back up plays the same thing backwards
+const jobs=$$('.job'),greys=$$('.job .g');
+// seconds a film takes. Filmed people move at 1.25 times their real pace, never faster, however hard someone scrolls
+const LAST={clinic:5.9,bills:5.9,report:5.9,pack:3.4};
+const scenes=jobs.map(e=>{const box=$('.sc',e),b=$('.b',e),cv=document.createElement('canvas'),cx=cv.getContext('2d'),R=reel(`m/r-${e.dataset.k}.bin?v=73`,16,5),dur=LAST[e.dataset.k]||2.8;cv.width=720;cv.height=Math.round(720/(parseFloat(getComputedStyle(e).getPropertyValue('--ar'))||1.047));cv.setAttribute('aria-hidden','true');b.before(cv);let pos=0,shot=-1;
+ const show=()=>{box.classList.toggle('on',pos>0&&shot>=0);box.classList.toggle('end',pos>=1)};
+ return{load:R.load,fin:()=>pos>.55,
+  // goal 0 or 1, near: false when the line is several steps away. A room that is passed early finishes its film on its step
+  tick(goal,near,dt){if(pos===goal)return;if(still||!near||!R.ready()){pos=goal;show();return}
+   const v=1/dur;pos=goal?Math.min(1,pos+v*dt):Math.max(0,pos-v*dt);shot=R.draw(cx,pos*(R.count()-1),shot);show()}}});
+
+// the black section: four examples of a job that runs by itself. They take turns until someone clicks
+const RUNS=[
+['An order comes in',['o','Order received','Website, two kurtas','6:09:02'],['s','Stock updated','Size M, 14 left','6:09:03'],['d','Invoice made','GST added, saved as PDF','6:09:05'],['t','Courier booked','Pickup tomorrow, 11 am','6:09:08'],['w','Customer told','Tracking link sent','6:09:09']],
+['Someone asks for a price',['w','Message arrives','Blue kurta, size M?','11:20:04'],['r','Price checked','₹1,499, in stock','11:20:05'],['w','Reply sent','With photos and a link','11:20:07'],['d','Lead saved','Name, number, what they want','11:20:08'],['v','Follow-up set','If no answer by tomorrow','11:20:08']],
+['A bill arrives',['d','Photo received','From Sri Traders','5:55:10'],['r','Items read','14 items, ₹36,420','5:55:14'],['s','Order matched','Purchase order 212','5:55:15'],['o','Entered in Tally','All 14 items, with GST','5:55:19'],['w','You are told','One price is ₹4 higher','5:55:20']],
+['A payment is late',['d','Due date passed','Ravi, ₹2,500','10:00 am'],['w','Reminder sent','With a payment link','10:00 am'],['p','Money received','Paid by UPI','5:04 pm'],['r','Order closed','Matched to order 1018','5:04 pm'],['w','Receipt sent','On WhatsApp','5:04 pm']]];
+{const ol=$('.fiv'),pk=$('.pickf');let cur=0,mine=false,seenAt=0;pk.innerHTML=RUNS.map((q,i)=>`<button aria-pressed="${!i}">${q[0]}</button>`).join('');const bt=$$('button',pk);
+ const put=i=>{cur=i;bt.forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));ol.innerHTML=RUNS[i].slice(1).map(([k,t,d,h],n)=>`<li style="--i:${n}">${icon[k]}<b>${t}</b><small>${d}</small><time>${h}</time></li>`).join('');if(!still&&ol.classList.contains('on'))$$('li',ol).forEach((e,n)=>e.animate([{opacity:0,translate:'0 12px'},{opacity:1,translate:'0 0'}],{duration:420,delay:n*130,fill:'backwards',easing:'cubic-bezier(.16,1,.3,1)'}))};
+ put(0);bt.forEach((b,i)=>b.onclick=()=>{mine=true;put(i)});
+ if(!still)new IntersectionObserver(([e])=>{clearInterval(seenAt);if(e.isIntersecting)seenAt=setInterval(()=>{if(!mine&&!document.hidden&&ol.classList.contains('on'))put((cur+1)%RUNS.length)},5200)},{threshold:.5}).observe(ol)}
 
 // content rows
-$$('.chat,.chain').forEach(c=>[...c.children].forEach((e,i)=>e.style.setProperty('--i',i)));
+$$('.chat,.chain,.tb').forEach(c=>[...c.children].forEach((e,i)=>e.style.setProperty('--i',i)));
 
 // the product: a day of finished work. It walks through by itself until someone clicks
 const JOBS=[
@@ -37,7 +67,7 @@ const btn=$$('.row',rows);
 $$('aside button',app).forEach(b=>{const k=b.dataset.f;$('span',b).textContent=JOBS.filter(j=>!k||j[0]===k).length;b.onclick=()=>{held=true;$$('aside button',app).forEach(x=>x.classList.toggle('cur',x===b));btn.forEach(x=>x.hidden=k&&x.dataset.k!==k);show(btn.findIndex(x=>!x.hidden))}});
 function show(i){sel=i;const j=JOBS[i];btn.forEach((b,n)=>b.classList.toggle('sel',n===i));
  detail.innerHTML=`<div class="t">${j[5]}<span>${j[6]}</span></div><div class="chat plain">${j[7].map((m,n)=>`<p class="${m[0]==='>'?'me':''}">${m.replace(/^>/,'')}</p>`).join('')}</div><ul class="did">${j[8].map(d=>`<li>${d}</li>`).join('')}</ul>`;
- if(!still)[...$$('.chat p',detail),...$$('.did li',detail)].forEach((e,n)=>e.animate([{opacity:0,translate:'0 10px'},{opacity:1,translate:'0 0'}],{duration:450,delay:n*260,fill:'backwards',easing:'cubic-bezier(.16,1,.3,1)'}))}
+ if(!still)[...$$('.chat p',detail),...$$('.did li',detail)].forEach((e,n)=>e.animate([{opacity:0,translate:'0 10px'},{opacity:1,translate:'0 0'}],{duration:320,delay:n*110,fill:'backwards',easing:'cubic-bezier(.16,1,.3,1)'}))}
 btn.forEach((b,i)=>b.onclick=()=>{held=true;show(i)});show(0);
 if(!still)setInterval(()=>{if(held||document.hidden||app.matches(':hover'))return;const r=app.getBoundingClientRect();if(r.bottom<80||r.top>innerHeight)return;show((sel+1)%(innerWidth<761?4:JOBS.length))},5200);
 
@@ -56,102 +86,103 @@ const len=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1])||1,to=(a,b,k)=>{const t=Math.mi
 const turns=(p,R,from=1)=>{let d='';for(let i=from;i<p.length-1;i++){const s=to(p[i],p[i-1],R),e=to(p[i],p[i+1],R);d+=`L${s}Q${p[i]} ${e}`}return d+`L${p.at(-1)}`},soft=(p,R)=>`M${p[0]}`+turns(p,R);
 
 // first screen: a living office. Scrolling pulls the camera back until it is the small room in the middle
-const off=$('.office'),ov=$('video',off),cv=$('canvas',off),cx=cv.getContext('2d'),PN=133,blobs=[],bit=new Map();let shot=-1,want=0;
-async function grab(){const d=innerWidth<1041?'m/pull/s/':'m/pull/',q=[...Array(PN).keys()].sort((a,b)=>(a%8>0)-(b%8>0)||a-b);await Promise.all(Array.from({length:6},async()=>{while(q.length){const n=q.shift();try{blobs[n]=await(await fetch(`${d}${String(n).padStart(3,'0')}.webp?v=63`)).blob()}catch{}}}))}
-function near(n){for(let k=0;k<13;k++){const i=n+(k%2?(k+1)/2:-k/2);if(i>=0&&i<PN&&blobs[i]&&!bit.has(i)){bit.set(i,null);createImageBitmap(blobs[i]).then(b=>{if(Math.abs(i-want)>12){b.close();bit.delete(i)}else bit.set(i,b)},()=>bit.delete(i))}}for(const[i,b]of bit)if(b&&i&&Math.abs(i-want)>12){b.close();bit.delete(i)}}
-function draw(n){want=n;near(n);let best=-1;for(const[i,b]of bit)if(b&&(best<0||Math.abs(i-n)<Math.abs(best-n)))best=i;if(best<0||best===shot)return;shot=best;cx.drawImage(bit.get(best),0,0,1920,1080)}
-function camera(pr){const f=S.f,a=S.small?ease(seg(pr,0,.55)):0,x=mix(f.x0,f.x1,a);off.style.setProperty('--x',x+'px');const end=seg(pr,.95,1);off.style.opacity=1-end;off.style.visibility=end===1?'hidden':'';und.parentNode.style.zIndex=pr<.5?4:'';
- if(!still){draw(Math.round(seg(pr,.02,.94)*(PN-1)));cv.style.opacity=shot<0?0:seg(pr,.004,.03);const idle=pr<.05&&story.getBoundingClientRect().bottom>0;if(idle&&ov.paused)ov.play().catch(()=>{});else if(!idle&&!ov.paused)ov.pause()}}
-if(still)ov.remove();else addEventListener('load',grab);
+const off=$('.office'),ov=$('video',off),cv=$('canvas',off),cx=cv.getContext('2d'),PN=113,pull=reel(`m/pull${innerWidth<1041?'-s':''}.bin?v=69`,14,6);let shot=-1;pull.load();
+function camera(pr){const f=S.f,a=S.small?ease(seg(pr,0,.55)):0,x=mix(f.x0,f.x1,a);off.style.setProperty('--x',x+'px');const end=seg(pr,.86,1);off.style.opacity=1-end;off.style.visibility=end===1?'hidden':'';und.parentNode.style.zIndex=pr<.5?4:'';
+ if(!still){shot=pull.draw(cx,24*seg(pr,.02,.2)+24*seg(pr,.2,.5)+(PN-49)*seg(pr,.5,.84),shot);cv.style.opacity=shot<0?0:seg(pr,.004,.03);const idle=pr<.05&&story.getBoundingClientRect().bottom>0;if(idle&&ov.paused&&ov.src)ov.play().catch(()=>{});else if(!idle&&!ov.paused)ov.pause()}}
+// the small loop in the office waits until the first pictures of the opening are here
+if(still)ov.remove();else(function go(){if(pull.ready()||performance.now()>5000)ov.src=ov.dataset.src;else setTimeout(go,100)})();
 addEventListener('load',async()=>{for(const i of $$('.job img'))await i.decode().catch(()=>{})});
 
 // the story: one camera follows the line, stops close at every room, then steps back to show the whole evening done
-const story=$('#story'),stage=$('.stage'),copy=$('.copy'),own=$('.owner'),und=$('#thread .u'),th=$('#thread .run'),head=$('.head'),caps=$$('.hs>div'),swb=$$('.sw button'),myst=$('.st.me'),gd=$('#thread .guide'),tells=$$('.tell>div'),tell=$('.tell');let S={},sp=0,born=0,born0=0;
+const story=$('#story'),stage=$('.stage'),copy=$('.copy'),own=$('.owner'),und=$('#thread .u'),th=$('#thread .run'),head=$('.head'),caps=$$('.hs>div'),swb=$$('.sw button'),gd=$('#thread .guide'),tells=$$('.tell>div'),tell=$('.tell');let S={},full=false,sp=0,born=0,born0=0,turn=0,up=false,rush=false;
 const at=(e,x,y)=>{let l=0,t=0;for(let n=e;n&&n!==stage;n=n.offsetParent){l+=n.offsetLeft;t+=n.offsetTop}return[l+e.offsetWidth*x,t+e.offsetHeight*y]};
-const FIRST=2.35,STEP=1.15,STAY=.5,OUT=FIRST+5*STEP+STAY,END=OUT+1.5;
-// the outline of a room with its base, standing at a floor point
-const HULL=[[0,-.687],[.5,-.458],[.64,.011],[.64,.077],[0,.414],[-.64,.077],[-.64,.011],[-.5,-.458]],body=(e,z)=>HULL.map(([x,y])=>[e[0]+x*z,e[1]+y*z]);
-// shortest push that frees shape a from shape b
-function free(a,b,m){let best=1e9,bx=0,by=0;for(const q of[a,b])for(let i=0;i<q.length;i++){const p=q[i],n=q[(i+1)%q.length];let x=p[1]-n[1],y=n[0]-p[0];const l=Math.hypot(x,y)||1;x/=l;y/=l;let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const v of a){const d=v[0]*x+v[1]*y;a0=Math.min(a0,d);a1=Math.max(a1,d)}for(const v of b){const d=v[0]*x+v[1]*y;b0=Math.min(b0,d);b1=Math.max(b1,d)}const f=b1+m-a0,g=a1+m-b0;if(f<=0||g<=0)return null;if(f<best){best=f;bx=x;by=y}if(g<best){best=g;bx=-x;by=-y}}return[bx*best,by*best]}
-// room i grows where it stands: how far everyone has to step aside for it
-function settle(i,E,W,H,F,r2,o2,oe,txt,small){const e=E.map(p=>[...p]),z=E.map((_,k)=>k===i?F:r2),me=small?.5:.3,top=small?0:78,cx=Math.max(...tags.map(e=>e.offsetWidth))/2,ch=tags[i].offsetHeight,low=k=>H-(k===i&&!small?F*.277+ch+12:z[k]*.414+10),hub=body([oe[0],oe[1]+o2*.043],o2),card=()=>{const x=e[i][0],y=e[i][1]+F*.277;return[[x-cx,y],[x+cx,y],[x+cx,y+ch],[x-cx,y+ch]]};
- for(let n=0;n<170;n++){if(n<110)e.forEach((p,k)=>{const f=k===i?.1:.05;p[0]+=(E[k][0]-p[0])*f;p[1]+=(E[k][1]-p[1])*f});
-  for(let a=0;a<6;a++){for(let b=a+1;b<6;b++){const v=free(body(e[a],z[a]),body(e[b],z[b]),10);if(v){const s=a===i?me:b===i?1-me:.5;e[a][0]+=v[0]*s;e[a][1]+=v[1]*s;e[b][0]-=v[0]*(1-s);e[b][1]-=v[1]*(1-s)}}
-   for(const o of txt?a===i?[hub,txt]:[hub,txt,card()]:[hub]){const v=free(body(e[a],z[a]),o,10);if(v){e[a][0]+=v[0];e[a][1]+=v[1]}}
-   e[a][0]=Math.min(W-10-z[a]*.64,Math.max(10+z[a]*.64,e[a][0]));e[a][1]=Math.min(low(a),Math.max(top+z[a]*.687,e[a][1]))}}
- return e}
-function lay(){const W=stage.clientWidth,H=stage.clientHeight,small=W<1041,a=$('#ans'),p0=at(a,0,1.05),p1=at(a,1,1.02);
+const FIRST=1.8,STEP=1.38,STAY=.94,OUT=FIRST+5*STEP+STAY,END=OUT+1.2,AT=i=>FIRST+STEP*i;
+// the staircase: his office is the first step, every job stands one step higher. B is the front corner of a room, AX the slope of the floor
+const AX=.487,UP=.957;
+function steps(size,gap,lift,k,B){const p=[];p[k]=B;for(let i=k-1;i>=0;i--)p[i]=[p[i+1][0]-gap[i],p[i+1][1]+gap[i]*AX+lift];for(let i=k+1;i<7;i++)p[i]=[p[i-1][0]+gap[i-1],p[i-1][1]-gap[i-1]*AX-lift];return{p,size}}
+function lay(){const W=stage.clientWidth,H=stage.clientHeight,small=W<1041,a=$('#ans'),p0=at(a,0,1.05),p1=at(a,1,1.02),six=[0,1,2,3,4,5],all=[0,1,2,3,4,5,6];
  und.setAttribute('d',`M${p0}C${p0[0]+(p1[0]-p0[0])*.35},${p0[1]+7} ${p1[0]-(p1[0]-p0[0])*.3},${p1[1]-3} ${p1}`);const u=und.getTotalLength();
- // every room keeps its own place. E: the point where it stands on the floor, the line runs through these. Reading order: left side down, right side down
- const KF=.223,F=small?Math.min(W*.62,H*.3):Math.min(H*.47,W*.228),r=small?Math.min(H*.122,W*.31):Math.min(H*.275,W*.142),r2=small?r*.62:r*.68,hw=Math.max(...caps.map(e=>e.firstElementChild.offsetWidth))/2;
- const O=small?[W/2,H*.352]:[W/2,H*.622],os=small?H*.152:Math.min(H*.375,W*.205),o2=os*(small?.58:.6),oe=[O[0],O[1]+os*.18];
- const xT=Math.max(r*.64+W*.05,Math.min(W*.262,W/2-hw-r*.64-22)),xM=Math.min(xT-r*.5,Math.max(r*.64+16,W*.112)),yT=H*.302,yB=Math.min(H*.752,H-r*.5-(small?0:tags[0].offsetHeight)-14),yM=(yT+yB)/2;
- const P=small?[[.27,.497],[.73,.497],[.73,.676],[.27,.676],[.27,.855],[.73,.855]].map(p=>[W*p[0],H*p[1]]):[[xT,yT],[xM,yM],[xT,yB],[W-xT,yT],[W-xM,yM],[W-xT,yB]],E=P.map(p=>[p[0],p[1]+r*KF]);
- stage.style.setProperty('--f',F+'px');own.style.width=(S.ow=os)+'px';own.style.setProperty('--ow',os+'px');
- tell.style.height=small?'':oe[1]-o2*.645-6+'px';
- const tw=Math.max(...tells.map(e=>Math.max(...[...e.children].map(q=>q.offsetWidth))))/2,ty=oe[1]-o2*.645,txt=small?null:[[W/2-tw-16,0],[W/2+tw+16,0],[W/2+tw+16,ty],[W/2-tw-16,ty]];
- const cw=tags.map(e=>e.offsetWidth/2),sh=small?[0,0,0,0,0,0]:tags.map((_,i)=>{const m=i>2?-1:1,q=i%3;return m*(q===0?Math.max(0,xM+r*.5+10+cw[i]-xT):q===1?-Math.min(Math.max(0,xM-cw[i]-9),Math.max(0,xM+cw[i]-(xT-r*.5-10))):0)});
- S={W,H,small,sh,u,r,r2,F,P,E,O,os,o2,oe,KF,ow:S.ow,exit:small?W-7:Math.min(W*.968,E[5][0]+(H-E[5][1])/.51)};
- S.go=(small?E:E.slice(3)).map((_,i)=>settle(i,E,W,H,F,r2,o2,oe,txt,small));if(!small)S.go.push(...S.go.map(e=>e.map((_,k)=>[W-e[(k+3)%6][0],e[(k+3)%6][1]])));
+ let w,idle,go;
+ if(small){// phone: a steep flight for the overview, then the view climbs along with the line
+  const top=H*.35,bot=H*.925,g=.37;w=Math.min(W*.92/(1+6*g),H*.2);const lift=(bot-top-w*UP-6*g*w*AX)/6;idle=steps(all.map(()=>w),six.map(()=>w*g),lift,0,[(W-w*6*g)/2,bot]);
+  const F=Math.min(W*.64,H*.31),o=F*.66,l=o*.3;go=six.map(i=>steps(all.map(k=>k===i+1?F:o),six.map(k=>k===i?.32*F+.24*o:k===i+1?.3*(F+o):.42*o),l,i+1,[W*.5,H*.745]))}
+ else{const top=Math.max(92,H*.1),bot=H*.945,R=W*.942,LIFT=.075,G=.52;w=Math.min((bot-top)/(6*(G*AX+LIFT)+UP),W*.6/(1+6*G));
+  idle=steps(all.map(()=>w),six.map(()=>w*G),w*LIFT,6,[R-w/2,bot-6*(w*G*AX+w*LIFT)]);
+  // the room at work grows on its step, the steps above and below make room for it. His office may sink a little below the edge meanwhile
+  const spill=[.02,.03,.06,.1,.13,.15];
+  go=six.map(i=>{let F=H*.485,o=w*.9,s;for(let n=0;n<400;n++){const size=all.map(k=>k===i+1?F:o),gap=six.map(k=>k===i?.5*o+.4*F:k===i+1?.3*(F+o):G*o);s=steps(size,gap,o*LIFT,i+1,idle.p[i+1].slice());
+    const hi=Math.min(...s.p.map((p,k)=>p[1]-size[k]*UP)),lo=s.p[0][1],low=H*(.945+spill[i]);let dy=0;if(hi<top)dy=top-hi;if(lo+dy>low)dy=low-lo;const rt=Math.max(...s.p.map((p,k)=>p[0]+size[k]/2)),dx=Math.min(0,R-rt);s.p.forEach(p=>{p[0]+=dx;p[1]+=dy});
+    if(hi+dy>=top-1)break;if(o>w*.74)o-=2;else F-=3}return s})}
+ const F=Math.max(...go.map((s,i)=>s.size[i+1]));stage.style.setProperty('--f',F+'px');S={W,H,small,u,w,F,idle,go,ow:w/.917,exit:small?W-7:W*.968};own.style.width=S.ow+'px';own.style.setProperty('--ow',S.ow+'px');
  const top=off.offsetTop,bw=off.clientWidth,bh=off.clientHeight,iw=Math.max(bw,bh*16/9),ih=iw*9/16,X=c=>Math.min(0,Math.max(bw-iw,bw/2-iw*c)),y=(bh-ih)*.62;S.f={x0:X(small?.72:.5),x1:X(.4996)};off.style.setProperty('--iw',iw+'px');off.style.setProperty('--ih',ih+'px');off.style.setProperty('--y',y+'px');
- S.from=[S.f.x1+iw*.4996,top+y+ih*.5464];S.fs=iw*.2449;S.pull=H*(small?1.1:1.5)}
+ S.from=[S.f.x1+iw*.5024,top+y+ih*.5376];S.fs=iw*.2481;S.pull=H*(small?.9:1.1)}
 const mix=(a,b,t)=>a+(b-a)*t,seg=(t,a,b)=>Math.min(1,Math.max(0,(t-a)/(b-a))),ease=t=>t*t*(3-2*t),glide=t=>t*t*t*(t*(6*t-15)+10);
-function play(dt,now){const r=story.getBoundingClientRect(),room=r.height-innerHeight-S.pull;if(r.bottom<-50)return;const goal=Math.min(1,Math.max(-S.pull/room,(-r.top-S.pull)/room));if(!born0){born0=1;sp=goal}{const step=(goal-sp)*(1-Math.exp(-dt*6)),cap=2.2*dt/END;sp=still?goal:sp+(sp>0&&goal<1?Math.max(-cap*2,Math.min(cap,step)):step)}if(Math.abs(goal-sp)<.00005)sp=goal;
- const pr=Math.min(1,1+sp*room/S.pull),t=Math.max(0,sp)*END,{W,H,P,O,k:K}=S;camera(pr);
+function play(dt,now){const r=story.getBoundingClientRect(),room=r.height-innerHeight-S.pull;if(r.bottom<-50)return;const goal=Math.min(1,Math.max(-S.pull/room,(-r.top-S.pull)/room));if(!born0){born0=1;sp=goal}{rush=Math.abs(goal-sp)*END>(rush?.4:2.2);const step=(goal-sp)*(1-Math.exp(-dt*16)),cap=(rush?2.6:1)*dt/END;sp=still?goal:sp+(sp>0&&goal<1?Math.max(-12*dt/END,Math.min(cap,step)):step)}if(Math.abs(goal-sp)<.00005)sp=goal;
+ const pr=Math.min(1,1+sp*room/S.pull),t=Math.max(0,sp)*END,{W,H}=S;camera(pr);
  // hero words and their underline
- const cg=seg(pr,.04,.24);copy.style.opacity=1-cg;copy.style.transform=`translateY(${-70*ease(cg)}px)`;copy.style.visibility=cg===1?'hidden':'';
- const ug=still?1:ease(seg(now-born,250,1500)),ux=S.u*ease(seg(pr,.03,.2));und.style.strokeDasharray=`${Math.max(.01,S.u*ug-ux)} ${S.u*2}`;und.style.strokeDashoffset=-ux;und.style.opacity=S.u*ug-ux>1?1:0;
- const T=i=>FIRST+STEP*i,w=jobs.map((e,i)=>glide(seg(t,T(i)-.42,T(i)))*(1-glide(seg(t,T(i)+STAY,T(i)+STAY+.4)))),near=glide(seg(t,FIRST-.85,FIRST-.3))*(1-glide(seg(t,OUT+.12,OUT+.7))),
-  // who the others make space for. It passes from one room straight to the next
-  give=jobs.map((e,i)=>glide(i?seg(t,T(i)-.6,T(i)):seg(t,FIRST-.5,FIRST))*(1-glide(i<5?seg(t,T(i+1)-.6,T(i+1)):seg(t,OUT,OUT+.6))));
- let who=-1;w.forEach((x,i)=>{if(x>.7)who=i});
+ const cg=seg(pr,.02,.15);copy.style.opacity=1-cg;copy.style.transform=`translateY(${-70*ease(cg)}px)`;copy.style.visibility=cg===1?'hidden':'';
+ const ug=still?1:ease(seg(now-born,250,1500)),ux=S.u*ease(seg(pr,.02,.13));und.style.strokeDasharray=`${Math.max(.01,S.u*ug-ux)} ${S.u*2}`;und.style.strokeDashoffset=-ux;und.style.opacity=S.u*ug-ux>1?1:0;
+ const T=AT,w=jobs.map((e,i)=>glide(seg(t,T(i)-.42,T(i)))*(1-glide(seg(t,T(i)+STAY,T(i)+STAY+.4)))),
+  // whose turn it is. It passes from one room straight to the next
+  give=jobs.map((e,i)=>glide(i?seg(t,T(i)-.6,T(i)):seg(t,FIRST-.5,FIRST))*(1-glide(i<5?seg(t,T(i+1)-.6,T(i+1)):seg(t,OUT,OUT+.6)))),
+  pos=S.idle.p.map((p,k)=>{const f=[p[0],p[1],S.idle.size[k]];give.forEach((g,n)=>{if(g){const s=S.go[n];f[0]+=(s.p[k][0]-p[0])*g;f[1]+=(s.p[k][1]-p[1])*g;f[2]+=(s.size[k]-S.idle.size[k])*g}});return f});
+ let who=-1;w.forEach((x,i)=>{if(x>.42)who=i});
  const put=(e,p,size,base,o)=>{e.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-50%) scale(${size/base})`;e.style.visibility=o<.004?'hidden':'';e.style.opacity=o};
- // his room first takes over from the big office, settles in the middle, then makes space for the work
- const home=ease(seg(t,.02,.55)),om=mix(mix(S.fs,S.os,home),S.o2,near),oo=[mix(S.from[0],O[0],home),mix(S.from[1],S.oe[1]-om*.18,home)];put(own,oo,om,S.ow,pr>.94||still?1:0);own.style.zIndex=3;
- const pos=[],siz=[];let done=0;jobs.forEach((e,i)=>{const b0=S.small?.44:.16,b=ease(seg(t,b0+i*.05,b0+.42+i*.05)),ok=t>T(i)-.1,k=w[i];done+=ok;scenes[i].set(ok,Math.abs(t-T(i))<.9);if(t>T(i)+STAY+.25)scenes[i].rest();if(t>T(i)-2.3||pr>.5&&i<2)scenes[i].load();
-  const f=S.E[i].slice();S.go.forEach((e,n)=>{f[0]+=(e[i][0]-S.E[i][0])*give[n];f[1]+=(e[i][1]-S.E[i][1])*give[n]});
-  const size=mix(mix(S.r,S.r2,near)*(.95+.05*b),S.F,k),p=[f[0],f[1]-size*S.KF+(1-b)*H*.035];pos.push(f);siz.push(size);
-  put(e,p,size,S.F,b);e.style.zIndex=k>.02?4:2;labs[i].style.opacity=S.small?1-near:1-k;e.classList.toggle('ok',ok);
-  const g=tags[i],o=Math.max(seg(b,.8,1)*(1-seg(near,.02,.25)),seg(k,.88,.99)*(S.small?0:1));g.style.opacity=o;g.style.visibility=o?'':'hidden';g.style.transform=`translate(${p[0]+S.sh[i]*(1-near)}px,${p[1]+size*.5}px) translate(-50%,0)`;g.classList.toggle('ok',ok)});
- // one line, one fixed route along the floor: his office, down the left side, back past him, down the right side and out. Dashes show the way, ink follows the work
- {const hub=[oo[0],oo[1]+om*.18],q=[[hub]],K=.51,U=(a,b)=>{const x=a[0]-b[0],y=(b[1]-a[1])/K;return(x-y)/2},
-   // the corner between a and b when the line keeps to the two directions of the floor
-   ell=(a,b)=>{const u=U(a,b);return[a[0]-u,a[1]-u*K]};
-  if(S.small)pos.forEach((b,i)=>{const a=i?pos[i-1]:hub;q.push(i%2||!i?[[b[0],a[1]],b]:[[a[0],b[1]],b])});
-  else pos.forEach((b,i)=>q.push(i===3?[ell(pos[2],hub),hub,b]:[b]));
-  const e=pos[5],xe=S.exit,ye=e[1]+(xe-e[0])*K;q.push(S.small?[[xe,e[1]],[xe,H+10]]:ye<H-4?[[xe,ye],[xe,H+10]]:[[e[0]+(H+10-e[1])/K,H+10]]);
-  const pts=q.flat(),R=S.small?14:18;let d=`M${pts[0]}`,l=0,n=0,at=pts[0];const cum=[],ends=q.map(s=>n+=s.length);
+ // his room first takes over from the big office, then steps down to the foot of the stairs
+ const home=ease(seg(t,0,.5)),o0=pos[0][2]/.917,om=mix(S.fs,o0,home);put(own,[mix(S.from[0],pos[0][0]+.008*o0,home),mix(S.from[1],pos[0][1]-.417*o0,home)],om,S.ow,still?1:seg(pr,.84,.9));own.style.setProperty('--b',still?1:ease(seg(t,.2,.5)));own.style.zIndex=9;
+ if(!up){if(t>turn)turn=t;else if(turn-t>.05){up=true;turn=t}}else if(t<turn)turn=t;else if(t-turn>.05){up=false;turn=t}
+ jobs.forEach((e,i)=>{const b0=S.small?.3:.24,b=ease(seg(t,b0+i*.07,b0+.3+i*.07)),ok=t<T(i)-.18?0:t>T(i)+STAY+.1?1:up?0:1;scenes[i].tick(ok,Math.abs(t-T(i))<STEP*3,dt);if(t>T(i)-2.3&&(full||t>0)||pr>.5&&i<2)scenes[i].load();
+  // every step comes up out of the one below it
+  const[x,y,z]=pos[i+1],q=pos[i],f=(1-b)*.45;put(e,[mix(x,q[0],f),mix(y,q[1],f)-z*UP/2],z*(.9+.1*b),S.F,b);e.style.zIndex=8-i;{const g=1-ease(seg(t,T(i)-.5,T(i)-.12)),m=g===1?'wait':g?'':'lit';if(greys[i].dataset.g!==String(g)){greys[i].dataset.g=g;greys[i].style.opacity=g}if(e.dataset.m!==m)e.dataset.m=m}e.classList.toggle('ok',!!ok)});
+ // one line: it starts at his office and climbs the stairs, one step for every job, then runs down the edge into the page. Dashes show the way, ink follows the work
+ {const m=S.w*.085,A=pos.map(p=>[p[0]+m,p[1]+m*AX]),q=[[A[0]]],go=(a,x)=>[x,a[1]-(x-a[0])*AX];
+  // along a step, up, along the next one
+  for(let k=1;k<7;k++)q.push([go(A[k-1],A[k][0]),A[k],go(A[k],A[k][0]+pos[k][2]*.3)]);
+  const xe=Math.max(S.exit,A[6][0]+pos[6][2]*.4);q.push([go(A[6],xe),[xe,H+10]]);
+  const pts=q.flat(),R=S.small?8:12;let d=`M${pts[0]}`,l=0,n=0,at=pts[0];const cum=[],ends=q.map(s=>n+=s.length);
   for(let i=1;i<pts.length;i++){const p=pts[i],x=pts[i+1];if(x){const a=to(p,at,R),b=to(p,x,R);d+=`L${a}Q${p} ${b}`;l+=Math.hypot(a[0]-at[0],a[1]-at[1])+(2*Math.hypot(b[0]-a[0],b[1]-a[1])+Math.hypot(p[0]-a[0],p[1]-a[1])+Math.hypot(b[0]-p[0],b[1]-p[1]))/3;at=b}else{d+=`L${p}`;l+=Math.hypot(p[0]-at[0],p[1]-at[1])}if(ends.includes(i+1))cum.push(l)}
-  let ink=0;pos.forEach((_,i)=>{const g=ease(seg(t,T(i)-(i===3?.72:.6),T(i)-.12));if(g>0)ink=mix(i?cum[i-1]:0,cum[i],g)});const out=ease(seg(t,OUT+.45,END-.15));if(out>0)ink=mix(cum[5],cum[6],out);
+  let ink=0;jobs.forEach((_,i)=>{const g=ease(seg(t,T(i)-.6,T(i)-.12));if(g>0)ink=mix(i?cum[i-1]:0,cum[i],g)});const out=ease(seg(t,OUT+.45,END-.15));if(out>0)ink=mix(cum[5],cum[6],out);
   for(const x of[th,gd]){x.setAttribute('d',d);x.setAttribute('pathLength',l)}
-  th.style.strokeDasharray=`${ink} ${l*2}`;th.style.opacity=ink>1?1:0;gd.style.opacity=ease(seg(t,S.small?.8:.45,S.small?1.1:.85))*(1-seg(t,OUT,OUT+.3))}
+  th.style.strokeDasharray=`${ink} ${l*2}`;th.style.opacity=ink>1?1:0;gd.style.opacity=ease(seg(t,S.small?.6:.3,S.small?.9:.65))*(1-seg(t,OUT,OUT+.3))}
 
- skip.classList.toggle('on',t>FIRST-.7&&t<OUT);{const end=t>OUT+.2,on=pr>.9&&(t>.42&&t<FIRST-.85||t>OUT+.62);head.classList.toggle('on',on);caps.forEach((c,i)=>c.classList.toggle('on',on&&!!i===end));swb.forEach((b,i)=>{const v=String(!!i===end);if(b.getAttribute('aria-pressed')!==v)b.setAttribute('aria-pressed',v)});
-  const o=seg(t,.45,.7)*(1-seg(near,.02,.25));myst.style.opacity=o;own.querySelector('.lab').style.opacity=S.small?0:1;myst.style.visibility=o?'':'hidden';myst.style.transform=`translate(${oo[0]}px,${oo[1]+om*.475}px) translate(-50%,0)`;myst.classList.toggle('ok',end);
+ skip.classList.toggle('on',t>FIRST-.7&&t<OUT);{const end=t>OUT+.2,on=pr>.9&&(t>.2&&t<FIRST-.52||t>OUT+.5);head.classList.toggle('on',on);caps.forEach((c,i)=>c.classList.toggle('on',on&&!!i===end));swb.forEach((b,i)=>{const v=String(!!i===end);if(b.getAttribute('aria-pressed')!==v)b.setAttribute('aria-pressed',v)});
+  own.querySelector('.lab').style.opacity='var(--b)';
   }
- tells.forEach((e,i)=>{e.classList.toggle('on',who===i);e.classList.toggle('past',who>i||t>OUT+.2);e.classList.toggle('ok',t>T(i)-.1)})}
-// scrolling hard can't blow past the rooms: inside the story a wheel or a flick moves at most this fast. Links, keys, the scroll bar and Skip are never held back
-const skip=$('.skip');{let tgt=0,y=0,on=false,last=0,ty=0;const box=()=>{const a=story.offsetTop,e=a+story.offsetHeight-innerHeight;return[a,e]},go=y=>scrollTo({top:y,behavior:'instant'});
- const vmax=()=>{const[a,e]=box();return y<a+S.pull?S.pull/1.1:(e-a-S.pull)/END*.95};
- const tick=n=>{if(!on)return;const dt=Math.min(.05,(n-last)/1000||.016);last=n;const v=vmax()*dt,d=(tgt-y)*(1-Math.exp(-dt*9));y+=Math.max(-v*1.8,Math.min(v,d));if(Math.abs(tgt-y)<.6){y=tgt;on=false}go(y);if(on)requestAnimationFrame(tick)};
- const push=d=>{const[a,e]=box(),now=scrollY;if(now<a||now>e-1&&d>0||now>e||now<=a&&d<0){on=false;return false}if(!on||Math.abs(now-y)>60){y=tgt=now}const far=vmax()*.55;if(d*(tgt-y)<0)tgt=y;tgt=Math.max(a,Math.min(e,Math.max(y-far*1.8,Math.min(y+far,tgt+d))));if(!on){on=true;last=performance.now();requestAnimationFrame(tick)}return true};
+ tells.forEach((e,i)=>{e.classList.toggle('on',who===i);e.classList.toggle('past',who>i||t>OUT+.2);e.classList.toggle('ok',scenes[i].fin())})}
+// scrolling down hard can't blow past the rooms: inside the story a wheel or a flick moves at most this fast. Scrolling up is free: no stops, no speed limit worth noticing, and three times the way for the same spin. Links, keys, the scroll bar and Skip are never held back
+const skip=$('.skip');{let tgt=0,y=0,on=false,last=0,ty=0,rt=0,way=1,hist=[],ht=0,hold=null,free=false;const box=()=>{const a=story.offsetTop,e=a+story.offsetHeight-innerHeight;return[a,e]},go=y=>scrollTo({top:y,behavior:'instant'});
+ const vmax=()=>{const[a,e]=box();return y<a+S.pull?S.pull/1.5:(e-a-S.pull)/END*.72},hop=()=>{const[a,e]=box();return y<a+S.pull?S.pull:(e-a-S.pull)/END*1.25};
+ // nobody is left standing between two rooms: when the scroll stops there, it carries on to the next room in the same direction
+ const stops=[1,...[0,1,2,3,4,5].map(i=>AT(i)+.5),OUT+.75],rest=()=>{if(on||ty||Math.abs(scrollY-y)>3)return;free=false;const[a,e]=box(),u=(e-a-S.pull)/END,k=(y-a-S.pull)/u;let to=null;if(y>a+S.pull*.15&&k<.75){if(way<0){tgt=a;on=true;last=performance.now();requestAnimationFrame(tick);return}to=1}if(k>FIRST-.5&&k<FIRST+.05)to=way>0?FIRST+.12:1.05;for(let i=0;i<5;i++)if(k>AT(i)+STAY-.14&&k<AT(i+1)+.05)to=way>0?AT(i+1)+.12:AT(i)+STAY-.3;if(k>OUT-.14&&k<OUT+.62)to=way>0?OUT+.75:OUT-.3;if(to===null)return;tgt=a+S.pull+to*u;on=true;last=performance.now();requestAnimationFrame(tick)},later=()=>{clearTimeout(rt);rt=setTimeout(rest,150)};
+ const tick=n=>{if(!on)return;const dt=Math.min(.05,(n-last)/1000||.016);last=n;const[a,e]=box(),v=(free?(e-a)/1.6:vmax())*dt,d=(tgt-y)*(1-Math.exp(-dt*(ty?26:11)));y+=Math.max(-v*1.35,Math.min(v,d));if(Math.abs(tgt-y)<.6){y=tgt;on=false;later()}go(y);if(on)requestAnimationFrame(tick)};
+ const push=d=>{const[a,e]=box(),now=scrollY;if(now<a||now>e-1&&d>0||now>e||now<=a&&d<0){on=false;return false}if(!on||Math.abs(now-y)>60){y=tgt=now}free=d<0;if(free){way=-1;hist=[];hold=null;clearTimeout(rt);tgt=Math.max(a,Math.min(tgt,y)+d*3);if(!on){on=true;last=performance.now();requestAnimationFrame(tick)}return true}const far=hop(),n=performance.now();{const l=hist.at(-1)||0,m=Math.abs(d);if(n-ht>600||n-ht>160&&m>l*1.15||m>l*1.5||Math.sign(d)!==way)hist=[]}ht=n;hist.push(Math.abs(d));if(hist.length>9)hist.shift();const tail=hist.length>8&&hist[8]<hist[0]*.85&&Math.max(...hist.slice(5))<=Math.min(...hist.slice(0,4));way=Math.sign(d)||way;clearTimeout(rt);if(d*(tgt-y)<0)tgt=y;{const u=(e-a-S.pull)/END,k=(y-a-S.pull)/u,px=t=>a+S.pull+t*u,[hi,lo]=hold=(ty||tail)&&hold||[stops.find(t=>t>k+.6),stops.findLast(t=>t<k-.6)];tgt=Math.max(a,Math.min(e,Math.max(y-far,k>0&&lo!==undefined?px(lo):a,Math.min(y+far,k>0&&hi!==undefined?px(hi):e,tgt+d))))}if(!on){on=true;last=performance.now();requestAnimationFrame(tick)}return true};
  if(!still){addEventListener('wheel',e=>{if(e.ctrlKey||e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;if(push(e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?innerHeight:1)))e.preventDefault()},{passive:false});
-  let vy=0,tt=0;story.addEventListener('touchstart',e=>{ty=e.touches[0].clientY;vy=0;tt=e.timeStamp},{passive:true});
-  story.addEventListener('touchmove',e=>{if(e.touches.length>1)return;const c=e.touches[0].clientY,d=ty-c;ty=c;vy=.6*vy+.4*d/Math.max(1,e.timeStamp-tt);tt=e.timeStamp;if(e.cancelable&&push(d*1.25))e.preventDefault()},{passive:false});
-  story.addEventListener('touchend',()=>{if(Math.abs(vy)>.15)push(vy*320)},{passive:true})}
- {const to=k=>{on=false;scrollTo({top:story.offsetTop+S.pull+(story.offsetHeight-innerHeight-S.pull)*k/END,behavior:'instant'})};swb[0].onclick=()=>to(1.2);swb[1].onclick=()=>to(END-.12);$('.hc button').onclick=()=>to(FIRST+.25)}
+  let vy=0,tt=0;story.addEventListener('touchstart',e=>{ty=e.touches[0].clientY;hold=null;vy=0;tt=e.timeStamp},{passive:true});
+  story.addEventListener('touchmove',e=>{if(e.touches.length>1)return;const c=e.touches[0].clientY,d=ty-c;ty=c;vy=.6*vy+.4*d/Math.max(1,e.timeStamp-tt);tt=e.timeStamp;if(e.cancelable&&push(d*1.1))e.preventDefault()},{passive:false});
+  story.addEventListener('touchend',()=>{if(Math.abs(vy)>.15)push(vy*320);ty=0;if(!on)later()},{passive:true})}
+ {const to=k=>{on=false;scrollTo({top:story.offsetTop+S.pull+(story.offsetHeight-innerHeight-S.pull)*k/END,behavior:'instant'})};swb[0].onclick=()=>to(.62);swb[1].onclick=()=>to(END-.12);$('.hc button').onclick=()=>to(FIRST+.25)}
  skip.onclick=()=>{on=false;$('#product').scrollIntoView({behavior:'instant'})};
- addEventListener('keydown',()=>on=false);addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')on=false})}
-$$('.svc>*,.back>*,.intro>*,.types>*,.steps li,.app').forEach(e=>{e.classList.add('rv')});const rv=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');rv.unobserve(e.target)}}),{rootMargin:'0px 0px -8% 0px'});$$('.rv').forEach(e=>rv.observe(e));$$('.types>*,.steps li').forEach((e,i)=>e.style.transitionDelay=i%6*70+'ms');
+ addEventListener('keydown',()=>{on=false;clearTimeout(rt)});addEventListener('pointerdown',e=>{clearTimeout(rt);if(e.pointerType==='mouse')on=false})}
+$$('.svc>*,.back>*,.intro>*,.types>*,.steps li,.app,.ws .txt,.ctr,.end .ask,.desk').forEach(e=>{e.classList.add('rv')});const rv=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in');else if(e.boundingClientRect.top>innerHeight*.5)e.target.classList.remove('in')}),{rootMargin:'0px 0px -8% 0px'});$$('.rv').forEach(e=>rv.observe(e));$$('.types>*,.steps li').forEach((e,i)=>e.style.transitionDelay=i%6*70+'ms');
+
+// pointing at a line of text shows its floor alone
+$$('#work li').forEach((l,i)=>{const b=$('.bld'),f=$$('.f',b)[i],s=v=>()=>{b.classList.toggle('one',v);f.classList.toggle('me',v)};l.onpointerenter=s(true);l.onpointerleave=s(false);$('a',l).onfocus=s(true);$('a',l).onblur=s(false)});
 
 // then the same line runs down the page to the last button
-const main=$('main'),svg=$('#line'),paths=$$('path',svg).filter(p=>!p.closest('defs')),inks=$$('.ink',svg),dark=$('.dark'),gos=$$('.go');let L=1,ys=[],cur=0,tipY=0;const N=1400;
+const main=$('main'),svg=$('#line'),arms=$$('#arms path'),bld=$('.bld'),floors=$$('.f',bld),items=$$('#work li'),paths=$$('path',svg).filter(p=>!p.closest('defs')&&!p.closest('#arms')),inks=$$('.ink',svg),dark=$('.dark'),gos=$$('.go');let L=1,ys=[],cur=0,tipY=0,armY=[],py=[];const N=1400;
+// heights along the line by plain arithmetic. Asking the browser for 1400 points took a third of a second every time
+const heights=(p,R)=>{const v=[[0,p[0][1]]];let l=0,a=p[0];const add=b=>{l+=Math.hypot(b[0]-a[0],b[1]-a[1]);a=b;v.push([l,b[1]])};for(let i=1;i<p.length-1;i++){const s=to(p[i],p[i-1],R),e=to(p[i],p[i+1],R);add(s);for(let k=1;k<=10;k++){const t=k/10,u=1-t;add([0,1].map(j=>u*u*s[j]+2*u*t*p[i][j]+t*t*e[j]))}}add(p.at(-1));
+ const o=[];for(let i=0,k=1;i<=N;i++){const x=l*i/N;while(k<v.length-1&&v[k][0]<x)k++;const[c,d]=[v[k-1],v[k]];o.push(c[1]+(d[1]-c[1])*Math.min(1,(x-c[0])/(d[0]-c[0]||1)))}return o},tipAt=x=>{const i=Math.min(N-1,Math.max(0,x/L*N)),k=i|0;return py[k]+(py[k+1]-py[k])*(i-k)};
 function build(){const m=main.getBoundingClientRect(),W=m.width,p=[];
- $$('[data-w]').forEach(e=>{const r=e.getBoundingClientRect();(W<761?e.dataset.m||'1,0 1,1':e.dataset.w).split(' ').forEach(q=>{const [x,y]=q.split(','),n=parseFloat(y),l=p.at(-1),Y=y.endsWith('p')?(y[0]==='-'?r.height+n:n):r.height*n;p.push([x==='='?l[0]:Math.min(W-7,Math.max(7,(e.tagName==='SECTION'?W*x:r.left+r.width*x))),y==='='?l[1]:r.top-m.top+Y])})});
+ // e and s = the two page edges, ^ and v = up or down to the edge at the slant of the rooms, / = that slant down to this height
+ const sm=W<1041,E=sm?W-7:W*.968,iso=[];$$('[data-w]').sort((a,b)=>(a.dataset.o||0)-(b.dataset.o||0)).forEach(e=>{const r=e.getBoundingClientRect();(sm?e.dataset.m||'1,0 1,1':e.dataset.w).split(' ').forEach(q=>{const [x,y]=q.split(','),n=parseFloat(y),l=p.at(-1);if(y==='^'||y==='v'){iso.push([p.length,y]);p.push([E,0]);return}if(x==='/'){const Y=r.top-m.top+r.height*n;p.push([l[0]-Math.abs(Y-l[1])/.522,Y]);return}const Y=y.endsWith('p')?(y[0]==='-'?r.height+n:n):r.height*n;p.push([x==='='?l[0]:x==='e'?E:x==='s'?W*.032:Math.min(W-7,Math.max(7,(e.tagName==='SECTION'?W*x:r.left+r.width*x))),y==='='?l[1]:r.top-m.top+Y])})});iso.forEach(([i,k])=>{const q=p[k==='^'?i+1:i-1];p[i][1]=q[1]+(k==='^'?-1:1)*Math.abs(p[i][0]-q[0])*.522});
  p[0][1]=story.getBoundingClientRect().bottom-m.top;if(S.exit&&!S.small&&p[0][0]-S.exit>4)p.splice(0,1,[S.exit,p[0][1]],[p[0][0],p[0][1]+(p[0][0]-S.exit)*.51]);const d=soft(p,72);
- paths.forEach(x=>x.setAttribute('d',d));L=inks[0].getTotalLength();let top=0;ys=[];for(let i=0;i<=N;i++){top=Math.max(top,inks[0].getPointAtLength(L*i/N).y);ys.push(top)}
+ paths.forEach(x=>x.setAttribute('d',d));L=inks[0].getTotalLength();let top=0;py=heights(p,72);ys=py.map(y=>top=Math.max(top,y));
+ // the building: an arm runs from the line into every floor
+ {const r=bld.getBoundingClientRect(),x=r.left-m.left+r.width*.985;armY=[.245,.51,.78].map((f,i)=>{const y=r.top-m.top+r.height*f,R=Math.min(26,(E-x)*.6),a=arms[i];a.setAttribute('d',`M${E},${y-R}Q${E},${y} ${E-R},${y}L${x},${y}`);const l=a.getTotalLength();a.style.setProperty('--l',l);return y-R})}
  inks.forEach(x=>x.style.strokeDasharray=`${L} ${L}`);const r=$('#inDark rect');r.setAttribute('x',dark.offsetLeft);r.setAttribute('width',dark.offsetWidth);r.setAttribute('y',dark.offsetTop);r.setAttribute('height',dark.offsetHeight)}
 function goal(){const end=scrollY+innerHeight>=document.documentElement.scrollHeight-60,y=scrollY-main.offsetTop+innerHeight*.72;if(end)return L;let a=0,b=N;while(a<b){const c=(a+b)>>1;ys[c]<y?a=c+1:b=c}return L*a/N}
-let last=0;function frame(n){const dt=Math.min(.05,(n-last)/1000);last=n;if(!born)born=n;play(dt,n);const g=goal();cur=still?g:cur+(g-cur)*(1-Math.exp(-dt*4.500));if(Math.abs(g-cur)<.5)cur=g;inks.forEach(x=>x.style.strokeDashoffset=L-cur);
- const m=main.getBoundingClientRect().top;tipY=inks[0].getPointAtLength(cur).y+m;gos.forEach(e=>{const r=e.getBoundingClientRect();if(r.top<Math.min(innerHeight*.8,tipY+60)||r.bottom<innerHeight*.5)e.classList.add('on')});requestAnimationFrame(frame)}
-const fit=()=>{lay();build()};addEventListener('load',async()=>{await document.fonts.ready;fit();const ro=new ResizeObserver(fit);ro.observe(main);ro.observe(stage);requestAnimationFrame(frame)});
+let last=0;function frame(n){const dt=Math.min(.05,(n-last)/1000);last=n;if(!born)born=n;play(dt,n);const g=goal();cur=still?g:cur+(g-cur)*(1-Math.exp(-dt*10));if(Math.abs(g-cur)<.5)cur=g;inks.forEach(x=>x.style.strokeDashoffset=L-cur);
+ const m=main.getBoundingClientRect().top;tipY=tipAt(cur)+m;armY.forEach((y,i)=>{const on=tipY-m>=y-1;if(floors[i].classList.contains('on')!==on)for(const e of[arms[i],floors[i],items[i]])e.classList.toggle('on',on)});gos.forEach(e=>{const r=e.getBoundingClientRect();if(r.top<Math.min(innerHeight*.8,tipY+60)||r.bottom<innerHeight*.5)e.classList.add('on');else if(r.top>innerHeight*.9)e.classList.remove('on')});requestAnimationFrame(frame)}
+// everything runs from the first moment. Waiting for the last picture left the page standing half built
+const fit=()=>{lay();build()};{fit();const ro=new ResizeObserver(fit);ro.observe(main);ro.observe(stage);requestAnimationFrame(frame);document.fonts.ready.then(fit);addEventListener('load',()=>{full=true;fit()})}
