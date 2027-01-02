@@ -79,7 +79,7 @@ function tick(){const c=au.currentTime,d=au.duration||T.at(-1);bars.forEach((b,i
 $('#play').onclick=()=>au.paused?au.play():au.pause();au.onplay=()=>{pl.classList.add('on');$('#play').setAttribute('aria-label','Pause the sample call');tick()};au.onpause=()=>{pl.classList.remove('on');$('#play').setAttribute('aria-label','Play the sample call')};
 li.forEach((l,i)=>l.onclick=()=>{au.currentTime=T[i]+.02;au.play()});
 
-$('#form').onsubmit=e=>{e.preventDefault();$('output').textContent='Preview only: this form is not connected yet.'};
+$('#form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),v=k=>String(f.get(k)||'').trim(),u='https://wa.me/918886222990?text='+encodeURIComponent(`Hi Inflowic, I'm ${v('n')}. My number: ${v('p')}.${v('m')?`\n\nWhat takes most of our time: ${v('m')}`:''}`);$('output').innerHTML='Press send in WhatsApp and we\u2019ll call you back. WhatsApp didn\u2019t open? <a href="mailto:hello@inflowic.com">hello@inflowic.com</a>';window.open(u,'_blank','noopener')||0};
 
 // straight runs with round turns
 const len=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1])||1,to=(a,b,k)=>{const t=Math.min(.5,k/len(a,b));return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]};
